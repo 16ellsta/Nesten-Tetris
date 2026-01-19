@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<title>Mini Tetris</title>
+<style>
+    body {
+        background: #111;
+        color: #fff;
+        font-family: Arial, sans-serif;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        margin: 0;
+    }
+    #game {
+        display: flex;
+        gap: 20px;
+    }
+    canvas {
+        background: #000;
+        border: 2px solid #555;
+    }
+    .info {
+        font-size: 14px;
+    }
+</style>
+</head>
+<body>
+
+<div id="game">
+    <canvas id="tetris" width="240" height="400"></canvas>
+    <div class="info">
+        <h3>Tetris</h3>
+        <p><strong>Poeng:</strong> <span id="score">0</span></p>
+        <hr>
+        <p>⬅️ ➡️ Flytt</p>
+        <p>⬆️ Roter</p>
+        <p>⬇️ Ned</p>
+        <p>Space: Drop</p>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById("tetris");
+const ctx = canvas.getContext("2d");
+ctx.scale(20, 20);
+
+const arena = createMatrix(12, 20);
+const scoreElement = document.getElementById("score");
+
+const colors = [
+    null,
+    "#00f0f0",
+    "#0000f0",
+    "#f0a000",
+    "#f0f000",
+    "#00f000",
+    "#a000f0",
+    "#f00000"
+];
+
+const player = {
+    pos: {x: 0, y: 0},
+    matrix: null,
+    score: 0
+};
+
+function createMatrix(w, h) {
+    return Array.from({length: h}, () => Array(w).fill(0));
+}
+
+function createPiece(type) {
+    if (type === "T") return [[0,0,0],[1,1,1],[0,1,0]];
+    if (type === "O") return [[2,2],[2,2]];
+    if (type === "L") return [[0,3,0],[0,3,0],[0,3,3]];
+    if (type === "J") return [[0,4,0],[0,4,0],[4,4,0]];
+    if (type === "I") return [[0,5,0,0],[0,5,0,0],[0,5,0,0],[0,5,0,0]];
+    if (type === "S") return [[0,6,6],[6,6,0],[0,0,0]];
+    if (type === "Z") return [[7,7,0],[0,7,7],[0,0,0]];
+}
+
+function collide(arena, player) {
+    return player.matrix.some((row, y) =>
+        row.some((value, x) =>
+            value !== 0 &&
+            (arena[y + player.pos.y]?.[x + player.pos.x]) !== 0
+        )
+    );
+}
+
+function merge(arena, player) {
+    player.matrix.forEach((row, y) => {
+        row.forEach((value, x) => {
+            if (value !== 0) {
+                arena[y + player.pos.y][x + player.pos.x] = value;
+            }
+        });
+    });
+}
+
+function rotate(matrix) {
+    for (let y = 0; y < matrix.length; y++) {
+        for (let x = 0; x < y; x++) {
+            [matrix[x][y], matrix[y][x]] =
+            [matrix[y][x], matrix[x][y]];
+        }
+    }
+    matrix.forEach(row => row.reverse());
+}
+
+function arenaSweep() {
+    let rowCount = 0;
+
+    outer: for (let y = arena.length - 1; y >= 0; y--) {
+        for (let x = 0; x < arena[y].length; x++) {
+            if (arena[y][x] === 0) continue outer;
+        }
+        const row = arena.splice(y, 1)[0].fill(0);
+        arena.unshift(row);
+        y++;
+        rowCount++;
+    }
+
+    if (rowCount > 0) {
+        const points = [0, 100, 300, 500, 800];
+        player.score += points[rowCount];
+        scoreElement.textContent = player.score;
+    }
+}
+
+function playerDrop() {
+    player.pos.y++;
+    if (collide(arena, player)) {
+        player.pos.y--;
+        merge(arena, player);
+        arenaSweep();
+        resetPlayer();
+    }
+}
+
+function resetPlayer() {
+    const pieces = "ILJOTSZ";
+    player.matrix = createPiece(pieces[Math.floor(Math.random() * pieces.length)]);
+    player.pos.y = 0;
+    player.pos.x = (arena[0].length / 2 | 0) -
+                   (player.matrix[0].length / 2 | 0);
+    if (collide(arena, player)) {
+        arena.forEach(row => row.fill(0));
+        player.score = 0;
+        scoreElement.textContent = player.score;
+    }
+}
+
+function drawMatrix(matrix, offset) {
+    matrix.forEach((row, y) => {
+        row.forEach((value, x) => {
+            if (value !== 0) {
+                ctx.fillStyle = colors[value];
+                ctx.fillRect(x + offset.x, y + offset.y, 1, 1);
+            }
+        });
+    });
+}
+
+function draw() {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawMatrix(arena, {x: 0, y: 0});
+    drawMatrix(player.matrix, player.pos);
+}
+
+let dropCounter = 0;
+let dropInterval = 500;
+let lastTime = 0;
+
+function update(time = 0) {
+    const deltaTime = time - lastTime;
+    lastTime = time;
+    dropCounter += deltaTime;
+    if (dropCounter > dropInterval) {
+        playerDrop();
+        dropCounter = 0;
+    }
+    draw();
+    requestAnimationFrame(update);
+}
+
+document.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") player.pos.x--;
+    if (e.key === "ArrowRight") player.pos.x++;
+    if (e.key === "ArrowDown") playerDrop();
+    if (e.key === "ArrowUp") rotate(player.matrix);
+    if (e.code === "Space") {
+        while (!collide(arena, player)) player.pos.y++;
+        player.pos.y--;
+        merge(arena, player);
+        arenaSweep();
+        resetPlayer();
+    }
+});
+
+resetPlayer();
+update();
+</script>
+
+</body>
+</html>
